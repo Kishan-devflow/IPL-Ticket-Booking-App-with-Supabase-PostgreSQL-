@@ -59,14 +59,19 @@ let savedBookings = [];
 
 const matchGrid = document.getElementById("matchGrid");
 const teamsGrid = document.getElementById("teamsGrid");
+const matchTeamFilter = document.getElementById("matchTeamFilter");
 const bookingForm = document.getElementById("bookingForm");
 const matchSelect = document.getElementById("matchSelect");
 const ticketType = document.getElementById("ticketType");
-const quantitySelect = document.getElementById("quantity");
+const quantityInput = document.getElementById("quantity");
 const bookingMessage = document.getElementById("bookingMessage");
 const storageMessage = document.getElementById("storageMessage");
 const reviewDialog = document.getElementById("reviewDialog");
 const reviewSummary = document.getElementById("reviewSummary");
+const summaryMatch = document.querySelector("#bookingSummary #summaryMatch");
+const summaryCategory = document.querySelector("#bookingSummary #summaryCategory");
+const summaryQuantity = document.querySelector("#bookingSummary #summaryQuantity");
+const pricePerTicket = document.querySelector("#bookingSummary #pricePerTicket");
 const numberFormat = new Intl.NumberFormat("en-IN");
 
 function formatRupees(amount) {
@@ -120,6 +125,12 @@ function attachLogoFallbacks(container) {
 }
 
 function renderTeams() {
+  const selectedTeam = matchTeamFilter.value;
+  matchTeamFilter.innerHTML = '<option value="">All teams</option>' + teams.map(team =>
+    `<option value="${escapeHtml(team.short)}">${escapeHtml(team.name)}</option>`
+  ).join("");
+  matchTeamFilter.value = teams.some(team => team.short === selectedTeam) ? selectedTeam : "";
+
   teamsGrid.innerHTML = teams.map(team => `
     <article class="team-card" style="--team-color:${escapeHtml(team.color)}">
       <div class="team-card-top"><span class="team-card-index">${escapeHtml(team.short)}</span><span class="team-spark" aria-hidden="true">✦</span></div>
@@ -233,6 +244,7 @@ async function loadSupabaseData() {
   matches = loadedMatches;
   activeTeamFilter = "";
   document.getElementById("matchFilter").hidden = true;
+  matchTeamFilter.value = "";
   document.getElementById("fixtureNoticeText").textContent =
     "Match, stadium, and ticket category details are read from Supabase. Bookings remain demo-only.";
   document.getElementById("ticketPriceNote").textContent =
@@ -266,6 +278,11 @@ function renderMatches() {
   const visibleMatches = matches.filter(match =>
     !activeTeamFilter || match.home === activeTeamFilter || match.away === activeTeamFilter
   );
+
+  if (!visibleMatches.length) {
+    matchGrid.innerHTML = '<p class="empty-match-result">No matchups found for this team.</p>';
+    return;
+  }
 
   matchGrid.innerHTML = visibleMatches.map((match, index) => {
     const home = getTeam(match.home);
@@ -373,22 +390,33 @@ function renderSelectedMatch() {
   attachLogoFallbacks(preview);
 }
 
-function updatePriceBreakdown() {
+function updatePriceBreakdown(showNotification = false) {
   const match = getSelectedMatch();
   const category = match && match.categories.find(item => item.id === ticketType.value);
   const price = category ? category.price : 0;
-  const quantity = Number(quantitySelect.value);
+  const enteredQuantity = Number(quantityInput.value);
+  const quantity = Number.isFinite(enteredQuantity) && enteredQuantity > 0 ? enteredQuantity : 0;
   const subtotal = price * quantity;
   const fee = Math.round(subtotal * feeRate);
 
-  document.getElementById("ticketCountLabel").textContent = `(${quantity})`;
+  summaryMatch.textContent = match
+    ? `${getTeam(match.home).name} vs ${getTeam(match.away).name}`
+    : "Choose a matchup";
+  summaryCategory.textContent = category ? category.name : "Choose a stand";
+  summaryQuantity.textContent = String(quantity);
+  pricePerTicket.textContent = category ? formatRupees(price) : "—";
   document.getElementById("ticketSubtotal").textContent = formatRupees(subtotal);
   document.getElementById("serviceFee").textContent = formatRupees(fee);
   document.getElementById("totalPrice").textContent = formatRupees(subtotal + fee);
+
+  if (showNotification) {
+    showToast("Booking summary updated.");
+  }
 }
 
 function showMatchFilter(teamShort) {
   activeTeamFilter = teamShort;
+  matchTeamFilter.value = teamShort;
   const team = getTeam(teamShort);
   const matchFilter = document.getElementById("matchFilter");
   matchFilter.hidden = false;
@@ -399,7 +427,7 @@ function showMatchFilter(teamShort) {
     matchSelect.value = firstMatch.id;
     populateTicketCategories();
     renderSelectedMatch();
-    updatePriceBreakdown();
+    updatePriceBreakdown(true);
   }
 
   renderMatches();
@@ -444,7 +472,7 @@ function openBookingReview() {
 
   const home = getTeam(match.home);
   const away = getTeam(match.away);
-  const subtotal = category.price * Number(quantitySelect.value);
+  const subtotal = category.price * Number(quantityInput.value);
   const fee = Math.round(subtotal * feeRate);
 
   pendingBooking = {
@@ -459,7 +487,7 @@ function openBookingReview() {
     city: match.city,
     date: formatMatchDate(match.matchDate),
     category: category.name,
-    quantity: Number(quantitySelect.value),
+    quantity: Number(quantityInput.value),
     subtotal,
     fee,
     total: subtotal + fee,
@@ -615,6 +643,14 @@ function initializeNavigation() {
   const menuToggle = document.getElementById("menuToggle");
   const primaryNav = document.getElementById("primaryNav");
 
+  const closeMenu = () => {
+    const wasOpen = menuToggle.getAttribute("aria-expanded") === "true";
+    primaryNav.classList.remove("is-open");
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.setAttribute("aria-label", "Open navigation menu");
+    return wasOpen;
+  };
+
   menuToggle.addEventListener("click", () => {
     const isOpen = menuToggle.getAttribute("aria-expanded") === "true";
     menuToggle.setAttribute("aria-expanded", String(!isOpen));
@@ -624,19 +660,16 @@ function initializeNavigation() {
 
   primaryNav.addEventListener("click", event => {
     if (!event.target.closest("a")) return;
-    primaryNav.classList.remove("is-open");
-    menuToggle.setAttribute("aria-expanded", "false");
-    menuToggle.setAttribute("aria-label", "Open navigation menu");
+    closeMenu();
   });
 
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
-      primaryNav.classList.remove("is-open");
-      menuToggle.setAttribute("aria-expanded", "false");
-      menuToggle.setAttribute("aria-label", "Open navigation menu");
+    if (event.key === "Escape" && closeMenu()) {
+      menuToggle.focus();
     }
   });
 
+  window.matchMedia("(min-width: 881px)").addEventListener("change", closeMenu);
   setActiveNavigation();
 }
 
@@ -658,17 +691,40 @@ document.querySelectorAll('a[href="#booking"]').forEach(link => {
 
 document.getElementById("clearMatchFilter").addEventListener("click", () => {
   activeTeamFilter = "";
+  matchTeamFilter.value = "";
   document.getElementById("matchFilter").hidden = true;
   renderMatches();
+});
+
+matchTeamFilter.addEventListener("change", () => {
+  activeTeamFilter = matchTeamFilter.value;
+  const matchFilter = document.getElementById("matchFilter");
+  matchFilter.hidden = !activeTeamFilter;
+  if (activeTeamFilter) {
+    document.getElementById("matchFilterLabel").textContent =
+      `Matchups featuring ${getTeam(activeTeamFilter).name}`;
+  }
+  renderMatches();
+});
+
+document.querySelectorAll("[data-match-view]").forEach(button => {
+  button.addEventListener("click", () => {
+    const view = button.dataset.matchView;
+    matchGrid.classList.toggle("is-list", view === "list");
+    document.querySelectorAll("[data-match-view]").forEach(viewButton => {
+      viewButton.setAttribute("aria-pressed", String(viewButton === button));
+    });
+  });
 });
 
 matchSelect.addEventListener("change", () => {
   populateTicketCategories();
   renderSelectedMatch();
-  updatePriceBreakdown();
+  updatePriceBreakdown(true);
 });
-ticketType.addEventListener("change", updatePriceBreakdown);
-quantitySelect.addEventListener("change", updatePriceBreakdown);
+ticketType.addEventListener("change", () => updatePriceBreakdown(true));
+quantityInput.addEventListener("input", () => updatePriceBreakdown(true));
+quantityInput.addEventListener("change", () => updatePriceBreakdown());
 
 bookingForm.addEventListener("submit", event => {
   event.preventDefault();

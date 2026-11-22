@@ -88,6 +88,18 @@
         <span id="matchFilterLabel"></span>
         <button type="button" id="clearMatchFilter">Show all matchups <span aria-hidden="true">×</span></button>
       </div>
+      <div class="match-controls">
+        <div class="match-team-filter">
+          <label for="matchTeamFilter">Filter by team</label>
+          <select id="matchTeamFilter">
+            <option value="">All teams</option>
+          </select>
+        </div>
+        <div class="match-view-toggle" role="group" aria-label="Match layout">
+          <button type="button" data-match-view="grid" aria-pressed="true">Grid</button>
+          <button type="button" data-match-view="list" aria-pressed="false">List</button>
+        </div>
+      </div>
       <div class="match-grid" id="matchGrid" aria-live="polite"></div>
     </section>
 
@@ -150,11 +162,7 @@
               </div>
               <div class="form-field">
                 <label for="quantity">Tickets</label>
-                <select id="quantity" name="quantity">
-                  <option value="1">1 ticket</option><option value="2">2 tickets</option>
-                  <option value="3">3 tickets</option><option value="4">4 tickets</option>
-                  <option value="5">5 tickets</option><option value="6">6 tickets</option>
-                </select>
+                <input type="number" id="quantity" name="quantity" min="1" max="6" value="1" required>
               </div>
             </div>
 
@@ -174,10 +182,15 @@
               <span>I understand this is a demo. It does not reserve seats or issue real tickets.</span>
             </label>
 
-            <div class="price-breakdown" aria-live="polite">
-              <div><span>Tickets <span id="ticketCountLabel">(1)</span></span><span id="ticketSubtotal">₹900</span></div>
-              <div><span>Demo service fee <span class="fee-hint">(5%)</span></span><span id="serviceFee">₹45</span></div>
-              <div class="price-total"><strong>Estimated total</strong><strong id="totalPrice">₹945</strong></div>
+            <div class="price-breakdown" id="bookingSummary" aria-live="polite">
+              <h3 class="summary-title">Booking summary</h3>
+              <div><span>Selected match</span><span id="summaryMatch">Choose a matchup</span></div>
+              <div><span>Stand category</span><span id="summaryCategory">Choose a stand</span></div>
+              <div><span>Ticket quantity</span><span id="summaryQuantity">1</span></div>
+              <div><span>Price per ticket</span><span id="pricePerTicket">₹0</span></div>
+              <div><span>Ticket subtotal</span><span id="ticketSubtotal">₹0</span></div>
+              <div><span>Demo service fee <span class="fee-hint">(5%)</span></span><span id="serviceFee">₹0</span></div>
+              <div class="price-total"><strong>Total price</strong><strong id="totalPrice">₹0</strong></div>
             </div>
 
             <button type="submit" class="button button-wide">Review booking <span aria-hidden="true">→</span></button>
