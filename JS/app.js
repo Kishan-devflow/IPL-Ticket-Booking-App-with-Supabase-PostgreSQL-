@@ -1,4 +1,5 @@
 import { showToast } from "./toast.js";
+import { supabaseClient } from "./supabase.js";
 
 "use strict";
 
@@ -56,6 +57,7 @@ const bookingStorageKey = "ipl-ticket-arena-demo-bookings";
 let activeTeamFilter = "";
 let pendingBooking = null;
 let savedBookings = [];
+let realtimeChannel = null;
 
 const matchGrid = document.getElementById("matchGrid");
 const teamsGrid = document.getElementById("teamsGrid");
@@ -101,7 +103,10 @@ function getTeam(shortName) {
 }
 
 function getTeamLogo(team, extraClass = "") {
-  const logoUrl = team.logoUrl || (team.slug ? `img/${team.slug}.svg` : "");
+  const localTeam = demoTeams.find(item => item.short === team.short);
+  const logoUrl = localTeam
+    ? `img/${localTeam.slug}.svg`
+    : team.logoUrl || "";
   const logo = logoUrl
     ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(team.name)} logo" loading="lazy">`
     : "";
@@ -159,7 +164,7 @@ function renderStadiums() {
 }
 
 async function loadSupabaseData() {
-  const client = window.supabaseClient;
+  const client = supabaseClient;
   if (!client) {
     throw new Error("Supabase client is not configured.");
   }
@@ -477,6 +482,8 @@ function openBookingReview() {
 
   pendingBooking = {
     id: `IPL-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    matchId: match.id,
+    categoryId: category.id,
     name: document.getElementById("customerName").value.trim(),
     email: document.getElementById("customerEmail").value.trim(),
     home: home.name,
@@ -495,6 +502,9 @@ function openBookingReview() {
   };
 
   reviewSummary.replaceChildren();
+  const dialogMessage = document.getElementById("bookingDialogMessage");
+  dialogMessage.textContent = "";
+  dialogMessage.className = "form-message";
   addReviewRow("Matchup", `${home.name} vs ${away.name}`);
   addReviewRow("Venue · demo", `${match.venue}, ${match.city}`);
   addReviewRow("Schedule", formatMatchDate(match.matchDate));
@@ -541,7 +551,7 @@ function createBookingElement(booking) {
   removeButton.type = "button";
   removeButton.dataset.removeBooking = booking.id;
   removeButton.setAttribute("aria-label", `Remove demo booking ${booking.id}`);
-  removeButton.textContent = "Remove";
+  removeButton.textContent = "Hide";
   header.append(id, removeButton);
 
   const teamsLine = document.createElement("h3");
@@ -561,7 +571,7 @@ function createBookingElement(booking) {
   footer.append(tickets, total);
   const notice = document.createElement("p");
   notice.className = "saved-booking-notice";
-  notice.textContent = "Saved locally only · No seats reserved · No tickets issued";
+  notice.textContent = "Saved in Supabase · Demo availability updated · No real tickets issued";
   card.append(header, teamsLine, detail, customer, footer, notice);
   return card;
 }
@@ -574,16 +584,35 @@ function renderSavedBookings() {
   list.hidden = savedBookings.length === 0;
 }
 
-function savePendingBooking() {
+async function savePendingBooking() {
   if (!pendingBooking) {
     setBookingMessage("There is no booking to save. Please review your booking again.", "error");
     reviewDialog.close();
     return;
   }
 
+  const booking = pendingBooking;
+  const saveButton = document.getElementById("saveBookingButton");
+  saveButton.disabled = true;
   try {
-    const nextBookings = [pendingBooking, ...savedBookings];
-    localStorage.setItem(bookingStorageKey, JSON.stringify(nextBookings));
+    if (!supabaseClient) {
+      throw new Error("Supabase is not configured. Add the project URL and publishable key to .env, then restart the app.");
+    }
+
+    const { data, error } = await supabaseClient.rpc("create_ticket_booking", {
+      p_booking_reference: booking.id,
+      p_match_id: String(booking.matchId),
+      p_ticket_category_id: String(booking.categoryId),
+      p_customer_name: booking.name,
+      p_customer_email: booking.email,
+      p_quantity: booking.quantity
+    });
+    if (error) throw error;
+    if (!data || data.booking_reference !== booking.id) {
+      throw new Error("Supabase returned an invalid booking confirmation.");
+    }
+
+    const nextBookings = [booking, ...savedBookings];
     savedBookings = nextBookings;
     renderSavedBookings();
     reviewDialog.close();
@@ -591,12 +620,27 @@ function savePendingBooking() {
     populateTicketCategories();
     renderSelectedMatch();
     updatePriceBreakdown();
-    setBookingMessage(`Demo booking ${pendingBooking.id} was saved in this browser. No tickets were reserved or issued.`, "success");
+    try {
+      localStorage.setItem(bookingStorageKey, JSON.stringify(nextBookings));
+      storageMessage.classList.remove("is-error");
+      storageMessage.textContent = "Your demo booking is saved in this browser and Supabase.";
+    } catch (storageError) {
+      console.error("Booking was submitted to Supabase, but could not be saved in browser storage.", storageError);
+      storageMessage.classList.add("is-error");
+      storageMessage.textContent = "Booking saved to Supabase, but could not be saved in this browser.";
+    }
+    setBookingMessage(`Demo booking ${booking.id} was saved to Supabase. Demo availability was updated; no real tickets were issued.`, "success");
     pendingBooking = null;
     document.getElementById("my-bookings").scrollIntoView({ behavior: "smooth" });
   } catch (error) {
-    console.error("Could not save the demo booking in browser storage.", error);
-    setBookingMessage("Could not save this demo booking in browser storage. Check available storage and try again.", "error");
+    console.error("Could not save the demo booking to Supabase.", error);
+    const message = `Could not save this booking to Supabase: ${error.message}`;
+    setBookingMessage(message, "error");
+    const dialogMessage = document.getElementById("bookingDialogMessage");
+    dialogMessage.textContent = message;
+    dialogMessage.className = "form-message is-error";
+  } finally {
+    saveButton.disabled = false;
   }
 }
 
@@ -732,7 +776,9 @@ bookingForm.addEventListener("submit", event => {
   openBookingReview();
 });
 
-document.getElementById("saveBookingButton").addEventListener("click", savePendingBooking);
+document.getElementById("saveBookingButton").addEventListener("click", () => {
+  savePendingBooking();
+});
 reviewDialog.querySelectorAll("[data-close-review]").forEach(button => {
   button.addEventListener("click", () => reviewDialog.close());
 });
@@ -764,3 +810,34 @@ loadSupabaseData().catch(error => {
   databaseMessage.classList.add("is-error");
   databaseMessage.textContent = "Could not load live data from Supabase. Showing demo data instead.";
 });
+
+if (supabaseClient) {
+  realtimeChannel = supabaseClient
+    .channel("ipl-live-data")
+    .on("postgres_changes", { event: "*", schema: "public", table: "matches" }, () => {
+      loadSupabaseData().catch(error => {
+        console.error("Could not refresh matches after a database change.", error);
+        document.getElementById("databaseMessage").textContent =
+          "A live database update could not be loaded. Refresh the page to retry.";
+      });
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "ticket_categories" }, () => {
+      loadSupabaseData().catch(error => {
+        console.error("Could not refresh ticket availability after a database change.", error);
+        document.getElementById("databaseMessage").textContent =
+          "A live availability update could not be loaded. Refresh the page to retry.";
+      });
+    })
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.error(`Supabase realtime subscription status: ${status}`);
+        const databaseMessage = document.getElementById("databaseMessage");
+        databaseMessage.classList.add("is-error");
+        databaseMessage.textContent = "Live updates are unavailable. Refresh the page to see current data.";
+      }
+    });
+
+  window.addEventListener("pagehide", () => {
+    if (realtimeChannel) supabaseClient.removeChannel(realtimeChannel);
+  }, { once: true });
+}

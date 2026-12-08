@@ -8,8 +8,6 @@
   <title>IPL Arena | Experience Matchday</title>
   <link rel="icon" href="img/ipl-brand.png" type="image/png">
   <link rel="stylesheet" href="CSS/styles.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script type="module" src="superbase.js"></script>
   <script type="module" src="JS/app.js"></script>
 </head>
 <body>
@@ -136,7 +134,7 @@
           <div>
             <span class="eyebrow section-kicker">YOUR MATCHDAY, YOUR WAY</span>
             <h2 id="bookingTitle">Find your <span class="text-gold">seat</span></h2>
-            <p>Build a booking preview and review every detail before saving it on this device.</p>
+            <p>Submit a demo booking to Supabase and this browser. No real tickets are issued.</p>
           </div>
           <span class="booking-step"><span>01</span> CHOOSE <i></i><span>02</span> REVIEW <i></i><span>03</span> SAVE</span>
         </div>
@@ -179,7 +177,7 @@
 
             <label class="demo-consent">
               <input type="checkbox" id="demoConsent" required>
-              <span>I understand this is a demo. It does not reserve seats or issue real tickets.</span>
+              <span>I understand this is a demo. It updates demo availability but does not issue real tickets or collect payment.</span>
             </label>
 
             <div class="price-breakdown" id="bookingSummary" aria-live="polite">
@@ -251,9 +249,9 @@
           <div>
             <span class="eyebrow section-kicker">SAVED ON THIS DEVICE</span>
             <h2 id="myBookingsTitle">My <span class="text-blue">bookings</span></h2>
-            <p>Your local demo previews are stored in this browser only.</p>
+            <p>Your submitted demo previews are listed on this device; booking details are also sent to Supabase.</p>
           </div>
-          <span class="local-badge"><span aria-hidden="true">●</span> BROWSER STORAGE</span>
+          <span class="local-badge"><span aria-hidden="true">●</span> SUPABASE + BROWSER</span>
         </div>
         <div class="bookings-list" id="bookingsList"></div>
         <div class="empty-bookings" id="bookingsEmpty">
@@ -321,9 +319,10 @@
     </div>
     <span class="eyebrow section-kicker">ONE LAST LOOK</span>
     <h2 id="reviewTitle">Review your <span class="text-gold">demo booking</span></h2>
-    <p class="dialog-intro">Check your details before saving this preview to your browser.</p>
+    <p class="dialog-intro">Check your details before submitting this demo booking to Supabase.</p>
     <div class="review-summary" id="reviewSummary"></div>
-    <p class="dialog-warning"><strong>Demo only:</strong> This will not reserve seats, process payment or issue tickets.</p>
+    <p class="form-message" id="bookingDialogMessage" role="status" aria-live="polite"></p>
+    <p class="dialog-warning"><strong>Demo only:</strong> This updates demo availability, but will not reserve real seats, process payment or issue tickets.</p>
     <div class="dialog-actions">
       <button class="button button-outline" type="button" data-close-review>Back to edit</button>
       <button class="button" type="button" id="saveBookingButton">Save demo booking <span aria-hidden="true">→</span></button>
